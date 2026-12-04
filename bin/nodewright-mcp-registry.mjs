@@ -10,5 +10,13 @@ child.on("error", (err) => {
   process.stderr.write(`mcp-registry: failed to start: ${err.message}\n`);
   process.exit(1);
 });
-child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+child.on("exit", (code, signal) => {
+  if (signal) {
+    // Re-raise the child's signal so the parent sees the same termination.
+    process.removeAllListeners(signal);
+    process.kill(process.pid, signal);
+    return;
+  }
+  process.exit(code ?? 1);
+});
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
