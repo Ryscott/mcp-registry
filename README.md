@@ -57,7 +57,7 @@ An example MCP config:
 }
 ```
 
-The package is prepared in this repo and is not published to npm yet.
+The package is published on npm as `nodewright-mcp-registry`.
 
 ## Credit and status
 
@@ -65,4 +65,4 @@ The plugin talks only to the official MCP Registry at https://registry.modelcont
 
 ## Name change
 
-As of version 0.1.1 this server is published to the official MCP Registry as `io.github.nodewright-llc/mcp-registry`, from the GitHub repo `nodewright-llc/mcp-registry`. It replaces the earlier listing `io.github.Ryscott/mcp-registry` (version 0.1.0). The npm package name `nodewright-mcp-registry` is unchanged.
+Starting with version 0.1.1, this server is listed in the official MCP Registry as `io.github.nodewright-llc/mcp-registry`, from the GitHub repo `nodewright-llc/mcp-registry`. It replaces the earlier listing `io.github.Ryscott/mcp-registry` (version 0.1.0). The npm package name `nodewright-mcp-registry` is unchanged.
