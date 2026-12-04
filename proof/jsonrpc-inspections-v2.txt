@@ -1,0 +1,40 @@
+{
+  "inspections": [
+    {
+      "check": "initialize",
+      "pass": true,
+      "evidence": "protocolVersion=2025-06-18 serverInfo={\"name\":\"mcp-registry\",\"version\":\"0.1.0\"} capabilities={\"tools\":{}}"
+    },
+    {
+      "check": "tools/list",
+      "pass": true,
+      "evidence": "tools=[\"get_server\",\"list_server_versions\",\"search_servers\"] list_server_versions.limit=true"
+    },
+    {
+      "check": "search_servers live tools/call",
+      "pass": true,
+      "evidence": "returned 3 releases; first name=ai.agentapigate/github-huggingface-arxiv-papers-repos-search-api-mcp version=1.3.0 isLatest=true; nextCursor=present"
+    },
+    {
+      "check": "get_server live tools/call",
+      "pass": true,
+      "evidence": "name=ai.agentapigate/github-huggingface-arxiv-papers-repos-search-api-mcp version=1.3.0 title=null status=active isLatest=true publishedAt=2026-11-20T16:05:37.129799Z"
+    },
+    {
+      "check": "list_server_versions cap on io.github.github/github-mcp-server",
+      "pass": true,
+      "evidence": "returned count=20 total=65 truncated=true; newest publishedAt=2026-11-24T15:20:41.943748Z version=2.3.0; 20th publishedAt=2026-06-18T12:41:06.862605Z version=1.4.0"
+    },
+    {
+      "check": "error case: nonexistent server",
+      "pass": true,
+      "evidence": "isError=true text=Server not found: io.github.does-not-exist/no-such-server (version latest)."
+    },
+    {
+      "check": "host-lock unit-level resolveRegistryUrl",
+      "pass": true,
+      "evidence": "PASS reject https://example.com/; PASS reject protocol-relative //evil.example/foo; PASS reject absolute URL even to the official host; PASS allow relative /servers"
+    }
+  ],
+  "stderr": ""
+}

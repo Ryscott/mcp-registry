@@ -1,0 +1,23 @@
+{
+  "check": "list_server_versions",
+  "request": {
+    "method": "tools/call",
+    "name": "list_server_versions",
+    "arguments": {
+      "name": "ai.agentapigate/github-huggingface-arxiv-papers-repos-search-api-mcp"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"servers\":[{\"name\":\"ai.agentapigate/github-huggingface-arxiv-papers-repos-search-api-mcp\",\"version\":\"1.3.0\",\"title\":null,\"description\":\"GitHub trending repos, HuggingFace trending AI models & arXiv academic paper search remote MCP API.\",\"status\":\"active\",\"isLatest\":true,\"packages\":null,\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.agentapigate.ai/mcp\"}],\"repository\":null,\"publishedAt\":\"2026-11-20T16:05:37.129799Z\"}],\"count\":1,\"nextCursor\":null}"
+        }
+      ],
+      "isError": false
+    }
+  }
+}

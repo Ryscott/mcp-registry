@@ -1,0 +1,16 @@
+Schema validation after adding license MIT (ajv draft 2020-12 against the official Agent Plugins schemas, no plugin deps added)
+
+{
+  "label": "plugin.json",
+  "schemaId": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "valid": true,
+  "errors": []
+}
+{
+  "label": "mcp.json",
+  "schemaId": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "valid": true,
+  "errors": []
+}
+
+OVERALL: PASS

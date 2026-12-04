@@ -1,0 +1,650 @@
+#!/usr/bin/env node
+// Zero-dep stdio MCP server for the official MCP Registry (read-only).
+// Transport: newline-delimited JSON-RPC on stdin/stdout (MCP stdio).
+
+import readline from "node:readline";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const PROTOCOL_VERSION = "2025-06-18";
+const SUPPORTED_PROTOCOLS = new Set([
+  "2024-11-05",
+  "2025-03-26",
+  "2025-06-18",
+  "2025-11-25",
+]);
+const SERVER_INFO = { name: "mcp-registry", version: "0.1.0" };
+const ALLOWED_REGISTRY_ORIGIN = "https://registry.modelcontextprotocol.io";
+const BASE_URL = `${ALLOWED_REGISTRY_ORIGIN}/v0.1`;
+const USER_AGENT = "mcp-registry-plugin/0.1.0 (NodeWright LLC)";
+const REQUEST_TIMEOUT_MS = 20000;
+const RETRY_AFTER_CAP_MS = 10000;
+const RETRY_BACKOFF_BASE_MS = 200;
+const MAX_RETRIES = 3;
+const MAX_REDIRECTS = 3;
+const MAX_RESPONSE_BODY_BYTES = 1_048_576;
+const DEFAULT_SEARCH_LIMIT = 10;
+const MAX_SEARCH_LIMIT = 100;
+const DEFAULT_VERSION_LIST_LIMIT = 20;
+const MAX_VERSION_LIST_LIMIT = 100;
+const OFFICIAL_META = "io.modelcontextprotocol.registry/official";
+
+const TOOLS = [
+  {
+    name: "search_servers",
+    description:
+      "Search the official MCP Registry for servers whose names contain a substring. Always requests version=latest. Query must be at least 3 characters. Returns trimmed McpServerRelease records plus a nextCursor for pagination.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "Case-insensitive substring to match against server names. At least 3 characters after trimming.",
+        },
+        limit: {
+          type: "integer",
+          description:
+            "Maximum results to return (1-100). Defaults to 10.",
+        },
+        cursor: {
+          type: "string",
+          description:
+            "Pagination cursor from a previous search_servers nextCursor value.",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "get_server",
+    description:
+      "Fetch one official MCP Registry server by exact name and version (default latest). Names like io.github.user/server are URL-encoded by the tool. Returns a trimmed McpServerRelease.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description:
+            "Exact server name, for example io.github.user/server. Pass the raw name; do not pre-encode the slash.",
+        },
+        version: {
+          type: "string",
+          description: 'Version to fetch, or "latest" (default).',
+        },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "list_server_versions",
+    description:
+      "List published versions of one official MCP Registry server by exact name. Returns the newest trimmed McpServerRelease records first, plus total and truncated. Default limit is 20; maximum is 100.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description:
+            "Exact server name, for example io.github.user/server. Pass the raw name; do not pre-encode the slash.",
+        },
+        limit: {
+          type: "integer",
+          description:
+            "Maximum versions to return, newest first (1-100). Defaults to 20.",
+        },
+      },
+      required: ["name"],
+    },
+  },
+];
+
+class RegistryError extends Error {
+  constructor(message, extra = {}) {
+    super(message);
+    this.name = "RegistryError";
+    this.status = extra.status;
+    this.body = extra.body;
+  }
+}
+
+class ToolInputError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ToolInputError";
+  }
+}
+
+function writeMessage(obj) {
+  process.stdout.write(JSON.stringify(obj) + "\n");
+}
+
+function rpcResult(id, result) {
+  writeMessage({ jsonrpc: "2.0", id, result });
+}
+
+function rpcError(id, code, message, data) {
+  const error = { code, message };
+  if (data !== undefined) error.data = data;
+  writeMessage({ jsonrpc: "2.0", id, error });
+}
+
+function toolText(payload, isError = false) {
+  return {
+    content: [
+      {
+        type: "text",
+        text: typeof payload === "string" ? payload : JSON.stringify(payload),
+      },
+    ],
+    isError,
+  };
+}
+
+function trimPackages(packages) {
+  if (!Array.isArray(packages)) return null;
+  return packages.map((pkg) => {
+    if (!pkg || typeof pkg !== "object") return pkg;
+    const out = {
+      registryType: pkg.registryType ?? null,
+      identifier: pkg.identifier ?? null,
+      version: pkg.version ?? null,
+      transport: null,
+    };
+    if (pkg.transport && typeof pkg.transport === "object") {
+      out.transport = {
+        type: pkg.transport.type ?? null,
+      };
+      if (pkg.transport.url) out.transport.url = pkg.transport.url;
+    }
+    return out;
+  });
+}
+
+function trimRemotes(remotes) {
+  if (!Array.isArray(remotes)) return null;
+  return remotes.map((remote) => {
+    if (!remote || typeof remote !== "object") return remote;
+    const out = {
+      type: remote.type ?? null,
+      url: remote.url ?? null,
+    };
+    return out;
+  });
+}
+
+function trimRepository(repository) {
+  if (!repository || typeof repository !== "object") return null;
+  const out = {
+    url: repository.url ?? null,
+    source: repository.source ?? null,
+  };
+  if (repository.subfolder) out.subfolder = repository.subfolder;
+  return out;
+}
+
+function toRelease(item) {
+  const server = item && item.server && typeof item.server === "object" ? item.server : item || {};
+  const meta =
+    item && item._meta && item._meta[OFFICIAL_META] && typeof item._meta[OFFICIAL_META] === "object"
+      ? item._meta[OFFICIAL_META]
+      : {};
+  return {
+    name: server.name ?? null,
+    version: server.version ?? null,
+    title: server.title ?? null,
+    description: server.description ?? null,
+    status: meta.status ?? null,
+    isLatest: typeof meta.isLatest === "boolean" ? meta.isLatest : null,
+    packages: trimPackages(server.packages),
+    remotes: trimRemotes(server.remotes),
+    repository: trimRepository(server.repository),
+    publishedAt: meta.publishedAt ?? null,
+  };
+}
+
+function encodeName(name) {
+  return encodeURIComponent(name);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function summarizePath(path) {
+  const text = String(path);
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+}
+
+function isAbsoluteOrExternalPath(path) {
+  if (path.startsWith("//") || path.startsWith("\\\\")) return true;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(path)) return true;
+  try {
+    const decoded = decodeURIComponent(path);
+    if (decoded !== path && isAbsoluteOrExternalPath(decoded)) return true;
+  } catch {
+    // Invalid percent-encoding is not itself an off-host URL.
+  }
+  return false;
+}
+
+function assertAllowedRegistryUrl(url) {
+  if (
+    url.origin !== ALLOWED_REGISTRY_ORIGIN ||
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password
+  ) {
+    throw new RegistryError(
+      `Refused: resolved URL would leave ${ALLOWED_REGISTRY_ORIGIN}.`,
+    );
+  }
+}
+
+function resolveRegistryUrl(path, query) {
+  if (typeof path !== "string" || !path.trim()) {
+    throw new RegistryError("Refused: registry path must be a non-empty relative path.");
+  }
+  const trimmed = path.trim();
+  if (isAbsoluteOrExternalPath(trimmed)) {
+    throw new RegistryError(
+      `Refused: registryFetch only calls ${ALLOWED_REGISTRY_ORIGIN}. Absolute or off-host URL was attempted: ${summarizePath(trimmed)}`,
+    );
+  }
+
+  const suffix = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  let url;
+  try {
+    url = new URL(`${BASE_URL}${suffix}`);
+  } catch {
+    throw new RegistryError(
+      `Refused: registry path is not a valid relative URL: ${summarizePath(trimmed)}`,
+    );
+  }
+  assertAllowedRegistryUrl(url);
+
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value === undefined || value === null || value === "") continue;
+      url.searchParams.set(key, String(value));
+    }
+  }
+  assertAllowedRegistryUrl(url);
+  return url;
+}
+
+function parseRetryAfter(header) {
+  if (!header) return null;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, RETRY_AFTER_CAP_MS);
+  }
+  const date = Date.parse(header);
+  if (!Number.isNaN(date)) {
+    return Math.min(Math.max(date - Date.now(), 0), RETRY_AFTER_CAP_MS);
+  }
+  return null;
+}
+
+function backoffMs(attempt) {
+  return RETRY_BACKOFF_BASE_MS * 2 ** (attempt - 1);
+}
+
+async function readBodyLimited(res) {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BODY_BYTES) {
+    throw new RegistryError(
+      `Official MCP Registry response was larger than ${MAX_RESPONSE_BODY_BYTES} bytes (1MB). Refusing to read it.`,
+    );
+  }
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const text = await res.text();
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes > MAX_RESPONSE_BODY_BYTES) {
+      throw new RegistryError(
+        `Official MCP Registry response exceeded ${MAX_RESPONSE_BODY_BYTES} bytes (1MB). Refusing to parse it.`,
+      );
+    }
+    return text;
+  }
+
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_RESPONSE_BODY_BYTES) {
+        throw new RegistryError(
+          `Official MCP Registry response exceeded ${MAX_RESPONSE_BODY_BYTES} bytes (1MB). Refusing to continue.`,
+        );
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // Already closed or cancelled.
+    }
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
+}
+
+async function fetchAllowed(url, { signal }) {
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    assertAllowedRegistryUrl(current);
+    const res = await fetch(current, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+      },
+      signal,
+      redirect: "manual",
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location) {
+        throw new RegistryError(
+          `Official MCP Registry returned HTTP ${res.status} redirect without a Location header for ${current.pathname}${current.search}.`,
+        );
+      }
+      let next;
+      try {
+        next = new URL(location, current);
+      } catch {
+        throw new RegistryError(
+          `Refused: redirect Location is not a valid URL.`,
+        );
+      }
+      if (
+        next.origin !== ALLOWED_REGISTRY_ORIGIN ||
+        next.protocol !== "https:" ||
+        next.username ||
+        next.password
+      ) {
+        throw new RegistryError(
+          `Refused: redirect would leave ${ALLOWED_REGISTRY_ORIGIN}.`,
+        );
+      }
+      current = next;
+      continue;
+    }
+    return res;
+  }
+  throw new RegistryError(
+    `Refused: too many redirects while staying on ${ALLOWED_REGISTRY_ORIGIN}.`,
+  );
+}
+
+async function registryFetch(path, query) {
+  const url = resolveRegistryUrl(path, query);
+
+  let lastError;
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetchAllowed(url, { signal: controller.signal });
+      const text = await readBodyLimited(res);
+      let body;
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        body = text;
+      }
+
+      if (res.ok) return body;
+
+      const retryable = res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504;
+      const detail =
+        body && typeof body === "object"
+          ? body.detail || body.title || body.message || JSON.stringify(body)
+          : String(body || res.statusText);
+      const error = new RegistryError(
+        `Official MCP Registry returned HTTP ${res.status} for ${url.pathname}${url.search}: ${detail}`,
+        { status: res.status, body },
+      );
+      if (!retryable || attempt === MAX_RETRIES) throw error;
+
+      const wait = parseRetryAfter(res.headers.get("retry-after")) ?? backoffMs(attempt);
+      await sleep(wait);
+      lastError = error;
+    } catch (err) {
+      if (err instanceof RegistryError) throw err;
+      const aborted = err && err.name === "AbortError";
+      const error = new RegistryError(
+        aborted
+          ? `Timed out after ${REQUEST_TIMEOUT_MS}ms requesting ${url.pathname}${url.search}`
+          : `Network error requesting ${url.pathname}${url.search}: ${err.message || err}`,
+        { cause: err },
+      );
+      if (attempt === MAX_RETRIES) throw error;
+      await sleep(backoffMs(attempt));
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError;
+}
+
+function requireString(args, key) {
+  const value = args?.[key];
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ToolInputError(`"${key}" is required and must be a non-empty string.`);
+  }
+  return value.trim();
+}
+
+function parseLimit(args, { defaultValue, max }) {
+  let limit = defaultValue;
+  if (args?.limit !== undefined && args.limit !== null && args.limit !== "") {
+    const n = Number(args.limit);
+    if (!Number.isInteger(n)) {
+      throw new ToolInputError(`"limit" must be an integer between 1 and ${max}.`);
+    }
+    limit = n;
+  }
+  if (limit < 1 || limit > max) {
+    throw new ToolInputError(`"limit" must be an integer between 1 and ${max}.`);
+  }
+  return limit;
+}
+
+function compareNewestFirst(a, b) {
+  const aTime = Date.parse(a?.publishedAt || "");
+  const bTime = Date.parse(b?.publishedAt || "");
+  const aOk = Number.isFinite(aTime);
+  const bOk = Number.isFinite(bTime);
+  if (aOk && bOk && aTime !== bTime) return bTime - aTime;
+  if (aOk && !bOk) return -1;
+  if (!aOk && bOk) return 1;
+  return 0;
+}
+
+async function searchServers(args) {
+  const query = requireString(args, "query");
+  if ([...query].length < 3) {
+    throw new ToolInputError(
+      `"query" must be at least 3 characters after trimming (official registry rule). Got ${JSON.stringify(query)}.`,
+    );
+  }
+  const limit = parseLimit(args, { defaultValue: DEFAULT_SEARCH_LIMIT, max: MAX_SEARCH_LIMIT });
+  const cursor = args.cursor == null || args.cursor === "" ? undefined : String(args.cursor);
+
+  const body = await registryFetch("/servers", {
+    search: query,
+    version: "latest",
+    limit,
+    cursor,
+  });
+  const servers = Array.isArray(body?.servers) ? body.servers.map(toRelease) : [];
+  return {
+    servers,
+    count: body?.metadata?.count ?? servers.length,
+    nextCursor: body?.metadata?.nextCursor ?? null,
+  };
+}
+
+async function getServer(args) {
+  const name = requireString(args, "name");
+  const versionRaw = args.version == null || args.version === "" ? "latest" : String(args.version).trim();
+  if (!versionRaw) {
+    throw new ToolInputError('"version" must be a non-empty string when provided.');
+  }
+  const path = `/servers/${encodeName(name)}/versions/${encodeURIComponent(versionRaw)}`;
+  try {
+    const body = await registryFetch(path);
+    return toRelease(body);
+  } catch (err) {
+    if (err instanceof RegistryError && err.status === 404) {
+      throw new RegistryError(`Server not found: ${name} (version ${versionRaw}).`, {
+        status: 404,
+        body: err.body,
+      });
+    }
+    throw err;
+  }
+}
+
+async function listServerVersions(args) {
+  const name = requireString(args, "name");
+  const limit = parseLimit(args, { defaultValue: DEFAULT_VERSION_LIST_LIMIT, max: MAX_VERSION_LIST_LIMIT });
+  const path = `/servers/${encodeName(name)}/versions`;
+  try {
+    const body = await registryFetch(path);
+    const all = Array.isArray(body?.servers) ? body.servers.map(toRelease) : [];
+    const total = all.length;
+    const servers = [...all].sort(compareNewestFirst).slice(0, limit);
+    return {
+      servers,
+      count: servers.length,
+      total,
+      truncated: total > servers.length,
+    };
+  } catch (err) {
+    if (err instanceof RegistryError && err.status === 404) {
+      throw new RegistryError(`Server not found: ${name}.`, { status: 404, body: err.body });
+    }
+    throw err;
+  }
+}
+
+async function callTool(name, args) {
+  switch (name) {
+    case "search_servers":
+      return searchServers(args);
+    case "get_server":
+      return getServer(args);
+    case "list_server_versions":
+      return listServerVersions(args);
+    default:
+      return null;
+  }
+}
+
+async function handleRequest(msg) {
+  const { id, method, params } = msg;
+  switch (method) {
+    case "initialize": {
+      const requested = params?.protocolVersion;
+      const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : PROTOCOL_VERSION;
+      rpcResult(id, {
+        protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: SERVER_INFO,
+      });
+      return;
+    }
+    case "ping":
+      rpcResult(id, {});
+      return;
+    case "tools/list":
+      rpcResult(id, { tools: TOOLS });
+      return;
+    case "tools/call": {
+      const toolName = params?.name;
+      if (typeof toolName !== "string" || !toolName) {
+        rpcError(id, -32602, "tools/call requires params.name");
+        return;
+      }
+      if (!TOOLS.some((tool) => tool.name === toolName)) {
+        rpcError(id, -32602, `Unknown tool: ${toolName}`);
+        return;
+      }
+      const args = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
+      try {
+        const result = await callTool(toolName, args);
+        rpcResult(id, toolText(result, false));
+      } catch (err) {
+        if (err instanceof ToolInputError) {
+          rpcResult(id, toolText(err.message, true));
+          return;
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        rpcResult(id, toolText(message, true));
+      }
+      return;
+    }
+    default:
+      if (id !== undefined) rpcError(id, -32601, `Method not found: ${method}`);
+  }
+}
+
+async function onLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  let msg;
+  try {
+    msg = JSON.parse(trimmed);
+  } catch {
+    rpcError(null, -32700, "Parse error");
+    return;
+  }
+  if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    if (msg.id !== undefined) rpcError(msg.id ?? null, -32600, "Invalid Request");
+    return;
+  }
+  // Notifications have no id and must not be answered.
+  if (msg.id === undefined) return;
+  await handleRequest(msg);
+}
+
+function isMainModule() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(resolve(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+function startStdio() {
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  let chain = Promise.resolve();
+  rl.on("line", (line) => {
+    chain = chain.then(() => onLine(line)).catch((err) => {
+      process.stderr.write(`mcp-registry: unexpected error: ${err?.stack || err}\n`);
+    });
+  });
+  rl.on("close", () => {
+    chain.finally(() => process.exit(0));
+  });
+}
+
+if (isMainModule()) {
+  startStdio();
+}
+
+export {
+  ALLOWED_REGISTRY_ORIGIN,
+  MAX_RESPONSE_BODY_BYTES,
+  RegistryError,
+  resolveRegistryUrl,
+};

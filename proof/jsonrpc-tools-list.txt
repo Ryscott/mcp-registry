@@ -1,0 +1,75 @@
+{
+  "check": "tools/list",
+  "request": {
+    "method": "tools/list",
+    "id": 2
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "tools": [
+        {
+          "name": "search_servers",
+          "description": "Search the official MCP Registry for servers whose names contain a substring. Always requests version=latest. Query must be at least 3 characters. Returns trimmed McpServerRelease records plus a nextCursor for pagination.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "Case-insensitive substring to match against server names. At least 3 characters after trimming."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Maximum results to return (1-100). Defaults to 10."
+              },
+              "cursor": {
+                "type": "string",
+                "description": "Pagination cursor from a previous search_servers nextCursor value."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        },
+        {
+          "name": "get_server",
+          "description": "Fetch one official MCP Registry server by exact name and version (default latest). Names like io.github.user/server are URL-encoded by the tool. Returns a trimmed McpServerRelease.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Exact server name, for example io.github.user/server. Pass the raw name; do not pre-encode the slash."
+              },
+              "version": {
+                "type": "string",
+                "description": "Version to fetch, or \"latest\" (default)."
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "name": "list_server_versions",
+          "description": "List published versions of one official MCP Registry server by exact name. Returns trimmed McpServerRelease records.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Exact server name, for example io.github.user/server. Pass the raw name; do not pre-encode the slash."
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

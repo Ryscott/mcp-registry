@@ -1,0 +1,31 @@
+{
+  "check": "host-lock unit-level resolveRegistryUrl",
+  "allowedOrigin": "https://registry.modelcontextprotocol.io",
+  "cases": [
+    {
+      "label": "reject https://example.com/",
+      "path": "https://example.com/",
+      "pass": true,
+      "evidence": "RegistryError: Refused: registryFetch only calls https://registry.modelcontextprotocol.io. Absolute or off-host URL was attempted: https://example.com/"
+    },
+    {
+      "label": "reject protocol-relative //evil.example/foo",
+      "path": "//evil.example/foo",
+      "pass": true,
+      "evidence": "RegistryError: Refused: registryFetch only calls https://registry.modelcontextprotocol.io. Absolute or off-host URL was attempted: //evil.example/foo"
+    },
+    {
+      "label": "reject absolute URL even to the official host",
+      "path": "https://registry.modelcontextprotocol.io/v0.1/servers",
+      "pass": true,
+      "evidence": "RegistryError: Refused: registryFetch only calls https://registry.modelcontextprotocol.io. Absolute or off-host URL was attempted: https://registry.modelcontextprotocol.io/v0.1/servers"
+    },
+    {
+      "label": "allow relative /servers",
+      "path": "/servers",
+      "pass": true,
+      "evidence": "resolved https://registry.modelcontextprotocol.io/v0.1/servers"
+    }
+  ],
+  "overall": "PASS"
+}

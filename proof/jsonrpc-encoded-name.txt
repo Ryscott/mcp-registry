@@ -1,0 +1,50 @@
+{
+  "check": "get_server + list_server_versions with slash in name (URL-encoded path)",
+  "name": "io.github.modelcontextprotocol/server-filesystem",
+  "get_server": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"name\":\"io.github.modelcontextprotocol/server-filesystem\",\"version\":\"2.4.1\",\"title\":\"Filesystem\",\"description\":\"Read, write, search and edit files, with access limited to allowed directories or client Roots\",\"status\":\"active\",\"isLatest\":true,\"packages\":[{\"registryType\":\"npm\",\"identifier\":\"@modelcontextprotocol/server-filesystem\",\"version\":\"2.4.1\",\"transport\":{\"type\":\"stdio\"}}],\"remotes\":null,\"repository\":{\"url\":\"https://github.com/modelcontextprotocol/servers\",\"source\":\"github\",\"subfolder\":\"src/filesystem\"},\"publishedAt\":\"2026-11-27T09:58:21.245464Z\"}"
+        }
+      ],
+      "isError": false
+    }
+  },
+  "parsed_release": {
+    "name": "io.github.modelcontextprotocol/server-filesystem",
+    "version": "2.4.1",
+    "title": "Filesystem",
+    "description": "Read, write, search and edit files, with access limited to allowed directories or client Roots",
+    "status": "active",
+    "isLatest": true,
+    "packages": [
+      {
+        "registryType": "npm",
+        "identifier": "@modelcontextprotocol/server-filesystem",
+        "version": "2.4.1",
+        "transport": {
+          "type": "stdio"
+        }
+      }
+    ],
+    "remotes": null,
+    "repository": {
+      "url": "https://github.com/modelcontextprotocol/servers",
+      "source": "github",
+      "subfolder": "src/filesystem"
+    },
+    "publishedAt": "2026-11-27T09:58:21.245464Z"
+  },
+  "list_server_versions_count": 1,
+  "list_versions": [
+    {
+      "name": "io.github.modelcontextprotocol/server-filesystem",
+      "version": "2.4.1",
+      "isLatest": true
+    }
+  ]
+}

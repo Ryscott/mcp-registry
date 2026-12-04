@@ -1,0 +1,24 @@
+{
+  "check": "get_server error (nonexistent)",
+  "request": {
+    "method": "tools/call",
+    "name": "get_server",
+    "arguments": {
+      "name": "io.github.does-not-exist/no-such-server",
+      "version": "latest"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Server not found: io.github.does-not-exist/no-such-server (version latest)."
+        }
+      ],
+      "isError": true
+    }
+  }
+}
