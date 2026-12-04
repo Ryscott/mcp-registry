@@ -34,7 +34,30 @@ Copy the plugin files into that folder. Do not use a symlink that points to a re
 
 Then restart Cursor, open Customize, and confirm the MCP server is running with the three tools above.
 
-In `mcp.json`, the MCP server working directory is `./`, which is valid in the official Agent Plugins schema. If Cursor shows the server as red because it cannot find `server.mjs`, set `cwd` to `${CURSOR_PLUGIN_ROOT}` in your local copy of `mcp.json`, then reload. `${CURSOR_PLUGIN_ROOT}` fails the official Agent Plugins schema, so use it only in your local copy and never commit it. Source: https://cursor.com/docs/plugins.
+In `mcp.json`, the MCP server working directory is `${CURSOR_PLUGIN_ROOT}`. Cursor needs this to find `server.mjs` (verified in Cursor 3.33.23 on Windows: the server connects and shows 3 tools). A relative `./` does not work in Cursor, because Cursor resolves it against its own install folder. The generic Agent Plugins schema validator flags `${CURSOR_PLUGIN_ROOT}` in `cwd`, but real Cursor wins, so it stays. See [proof/cursor-vs-schema.md](proof/cursor-vs-schema.md). Source: https://cursor.com/docs/plugins.
+
+## npm package
+
+The npm package name is `nodewright-mcp-registry`. It ships only the MCP server (`server.mjs` and a small launcher). It does not include `plugin.json`, `mcp.json`, or `skills/`. Cursor users should install the plugin from this repo, as described above.
+
+Once the package is on npm, run the server with:
+
+`npx -y nodewright-mcp-registry`
+
+An example MCP config:
+
+```json
+{
+  "mcpServers": {
+    "mcp-registry": {
+      "command": "npx",
+      "args": ["-y", "nodewright-mcp-registry"]
+    }
+  }
+}
+```
+
+The package is prepared in this repo and is not published to npm yet.
 
 ## Credit and status
 

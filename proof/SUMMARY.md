@@ -2,7 +2,7 @@
 
 These files record local checks of the plugin against the official Agent Plugins schemas and live JSON-RPC calls to the official MCP Registry. No API key is required. No `.env` files or plugin dependencies are included.
 
-The current proof files use a `-v2` suffix. Files without that suffix are earlier runs kept for comparison. `schema-validation-license.txt` records the later check after `"license": "MIT"` was added to `plugin.json`. `schema-validation-cwd.txt` records the check after `mcp.json` `cwd` was set to `./`.
+The current proof files use a `-v2` suffix. Files without that suffix are earlier runs kept for comparison. `schema-validation-license.txt` records the later check after `"license": "MIT"` was added to `plugin.json`. `schema-validation-cwd.txt` is an earlier check from when `mcp.json` `cwd` was `./`. That value does not work in Cursor. The current `cwd` is `${CURSOR_PLUGIN_ROOT}`. See `cursor-vs-schema.md` for the Cursor result next to the schema result.
 
 The v2 proof was run Thursday, Dec 3, 2026, around 10:07 to 10:08 PM America/Denver.
 
@@ -11,7 +11,7 @@ The v2 proof was run Thursday, Dec 3, 2026, around 10:07 to 10:08 PM America/Den
 | Check | Result | Evidence |
 | --- | --- | --- |
 | `plugin.json` schema | PASS | ajv draft 2020-12 against the official Agent Plugins schema. Valid, no errors. See `schema-validation-v2.txt`. |
-| `mcp.json` schema | PASS | Same validator. Valid, no errors. See `schema-validation-v2.txt`. After `cwd` was set to `./`, see `schema-validation-cwd.txt`. |
+| `mcp.json` schema | Historical PASS only | The v2 check passed. See `schema-validation-v2.txt`. After `cwd` was temporarily set to `./`, see `schema-validation-cwd.txt`. Those results are not current. The current `cwd` is `${CURSOR_PLUGIN_ROOT}`, which Cursor needs and which the official schema flags. See `cursor-vs-schema.md`. |
 | JSON-RPC `initialize` | PASS | Protocol `2025-06-18`, `serverInfo={name: mcp-registry, version: 0.1.0}`, `capabilities.tools={}`. See `jsonrpc-initialize-v2.txt`. |
 | JSON-RPC `tools/list` | PASS | Exactly `search_servers`, `get_server`, `list_server_versions`. `list_server_versions` advertises a `limit` argument. See `jsonrpc-tools-list-v2.txt`. |
 | Live `search_servers` (`query=github`, `limit=3`) | PASS | 3 trimmed `McpServerRelease` records plus `nextCursor`. First name `ai.agentapigate/github-huggingface-arxiv-papers-repos-search-api-mcp` `1.3.0`. See `jsonrpc-search-servers-v2.txt`. |

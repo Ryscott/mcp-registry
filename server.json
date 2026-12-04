@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Ryscott/mcp-registry",
+  "title": "MCP Registry Search",
+  "description": "Read-only tools to search and inspect servers in the official MCP Registry.",
+  "repository": {
+    "url": "https://github.com/Ryscott/mcp-registry",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "nodewright-mcp-registry",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
