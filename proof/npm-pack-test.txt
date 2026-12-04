@@ -1,0 +1,2 @@
+npm pack --dry-run: 5 files, 8.1 kB (LICENSE, README.md, bin/nodewright-mcp-registry.mjs, package.json, server.mjs)
+Packed tarball installed in a temp dir; node_modules/.bin symlink ran: initialize OK, tools/list OK (3 tools), live search_servers "stripe" returned results.
