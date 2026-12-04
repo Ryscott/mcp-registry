@@ -7,7 +7,7 @@
       "args": [
         "server.mjs"
       ],
-      "cwd": "./"
+      "cwd": "${CURSOR_PLUGIN_ROOT}"
     }
   }
 }
