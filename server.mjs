@@ -13,10 +13,10 @@ const SUPPORTED_PROTOCOLS = new Set([
   "2025-06-18",
   "2025-11-25",
 ]);
-const SERVER_INFO = { name: "mcp-registry", version: "0.1.0" };
+const SERVER_INFO = { name: "mcp-registry", version: "0.1.1" };
 const ALLOWED_REGISTRY_ORIGIN = "https://registry.modelcontextprotocol.io";
 const BASE_URL = `${ALLOWED_REGISTRY_ORIGIN}/v0.1`;
-const USER_AGENT = "mcp-registry-plugin/0.1.0 (NodeWright LLC)";
+const USER_AGENT = "mcp-registry-plugin/0.1.1 (NodeWright LLC)";
 const REQUEST_TIMEOUT_MS = 20000;
 const RETRY_AFTER_CAP_MS = 10000;
 const RETRY_BACKOFF_BASE_MS = 200;

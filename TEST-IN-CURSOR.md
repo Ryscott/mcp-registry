@@ -12,9 +12,9 @@ The install path comes from Cursor's official docs: https://cursor.com/docs/plug
 
    You should see a version like `v18` or higher (for example `v22` or `v24`). If the command says `node` is not recognized, install Node.js 18 or newer from https://nodejs.org, then close and reopen the terminal and check again.
 
-2. Clone this repo. Sign in to GitHub first if you are asked. In GitHub Desktop: File, then Clone repository, pick `Ryscott/mcp-registry`, and clone it to a folder of your choice. Or in a terminal:
+2. Clone this repo. Sign in to GitHub first if you are asked. In GitHub Desktop: File, then Clone repository, pick `nodewright-llc/mcp-registry`, and clone it to a folder of your choice. Or in a terminal:
 
-   `git clone https://github.com/Ryscott/mcp-registry.git`
+   `git clone https://github.com/nodewright-llc/mcp-registry.git`
 
 3. Create the local plugin folder and copy the files into it. Do not symlink the repo. Cursor only loads a symlink when the target is already inside `~/.cursor/plugins/local` (same docs page).
 
