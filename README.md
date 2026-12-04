@@ -62,3 +62,7 @@ The package is prepared in this repo and is not published to npm yet.
 ## Credit and status
 
 The plugin talks only to the official MCP Registry at https://registry.modelcontextprotocol.io. That registry is a preview service with no SLA. This plugin is not an official MCP project.
+
+## Name change
+
+As of version 0.1.1 this server is published to the official MCP Registry as `io.github.nodewright-llc/mcp-registry`, from the GitHub repo `nodewright-llc/mcp-registry`. It replaces the earlier listing `io.github.Ryscott/mcp-registry` (version 0.1.0). The npm package name `nodewright-mcp-registry` is unchanged.
